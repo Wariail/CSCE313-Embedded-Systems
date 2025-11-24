@@ -1,0 +1,111 @@
+#include "sys/alt_stdio.h"
+#include "alt_types.h"
+
+// Library to get all hardware definitions
+#include "system.h"
+
+// Library that has the definition of PIO functions
+#include "altera_avalon_pio_regs.h"
+
+// C standard libraries
+#include <stdio.h>
+#include <time.h>
+#include <unistd.h>
+#include <stdlib.h>
+
+#define SYSTEM_MODE_BASE 0x21050
+#define HEX0_BASE 0x210e0
+#define HEX1_BASE 0x210d0
+#define HEX2_BASE 0x210c0
+#define HEX3_BASE 0x210b0
+#define HEX4_BASE 0x210a0
+#define BCD_INPUT_BASE 0x21090
+#define SPEED_CONTROLLER_BASE 0x21080
+
+int main() {
+    alt_putstr("Project2 - CSCE 313\n");
+
+    // Declare variables
+ alt_u8 mode;
+ alt_u8 bcd_input;
+ alt_u8 speed_controller;
+ alt_u8 switch_value;
+ alt_u8 segment0 = 0x21060;
+ alt_u8 segment1 = 0x21050;
+ alt_u8 segment2 = 0x21040;
+ alt_u8 segment3 = 0x21030;
+ alt_u8 segment4 = 0x21020;
+ alt_u8 random_value;
+
+    /* Event loop never exits */
+    while (1) {
+        mode = IORD_ALTERA_AVALON_PIO_DATA(SYSTEM_MODE_BASE);
+        bcd_input = IORD_ALTERA_AVALON_PIO_DATA(BCD_INPUT_BASE);
+        speed_controller = IORD_ALTERA_AVALON_PIO_DATA(SPEED_CONTROLLER_BASE);
+
+        if (mode == 0x1) {
+            alt_putstr("Displaying BCD Input on 7-Segment Displays\n");
+            
+            if (bcd_input == 0x0) {
+                IOWR_ALTERA_AVALON_PIO_DATA(HEX4_BASE, 0x3F);
+            bcd_input = IORD_ALTERA_AVALON_PIO_DATA(BCD_INPUT_BASE);} 
+            else if (bcd_input == 0x1) {
+                IOWR_ALTERA_AVALON_PIO_DATA(HEX4_BASE, segment1);
+            bcd_input = IORD_ALTERA_AVALON_PIO_DATA(BCD_INPUT_BASE);} 
+            else if (bcd_input == 0x2) {
+                IOWR_ALTERA_AVALON_PIO_DATA(HEX4_BASE, segment2);
+            bcd_input = IORD_ALTERA_AVALON_PIO_DATA(BCD_INPUT_BASE);} 
+            else if (bcd_input == 0x3) {
+                IOWR_ALTERA_AVALON_PIO_DATA(HEX3_BASE, segment3);
+            bcd_input = IORD_ALTERA_AVALON_PIO_DATA(BCD_INPUT_BASE);} 
+            else if (bcd_input == 0x4) {
+                IOWR_ALTERA_AVALON_PIO_DATA(HEX4_BASE, segment4);
+            bcd_input = IORD_ALTERA_AVALON_PIO_DATA(BCD_INPUT_BASE);}
+        }
+
+        if (mode == 0x2) {
+            alt_putstr("Counter Mode Active\n");
+            for (alt_u16 counter = 0; counter <= 0xFF; counter++) {
+                IOWR_ALTERA_AVALON_PIO_DATA(HEX0_BASE, counter & 0x0F);
+                IOWR_ALTERA_AVALON_PIO_DATA(HEX1_BASE, (counter >> 4) & 0x0F);
+
+                if (IORD_ALTERA_AVALON_PIO_DATA(SYSTEM_MODE_BASE) != 0x2) break;
+
+                if (speed_controller & 0x01) {
+                    usleep(300000);
+                } else {
+                    usleep(125000);
+                }
+                while (IORD_ALTERA_AVALON_PIO_DATA(SYSTEM_MODE_BASE) == 0x2) {
+        IOWR_ALTERA_AVALON_PIO_DATA(HEX0_BASE, counter & 0x0F);
+        IOWR_ALTERA_AVALON_PIO_DATA(HEX1_BASE, (counter >> 4) & 0x0F);
+    }
+            }
+        }
+
+        if (mode == 0x3) {
+            alt_putstr("Random Pattern Mode Active\n");
+
+            while (IORD_ALTERA_AVALON_PIO_DATA(SYSTEM_MODE_BASE) == 0x3) {
+                random_value = rand() % 16; // Generate a random value between 0-15
+                IOWR_ALTERA_AVALON_PIO_DATA(HEX2_BASE, random_value);
+                usleep(500000); // Delay to slow down changes
+            }
+        }
+
+        if (mode == 0x6) {
+            alt_putstr("Adjusting Speed Based on Speed Controller\n");
+
+            // Check if SW6 is ON (bit 6 is set)
+            if (IORD_ALTERA_AVALON_PIO_DATA(SPEED_CONTROLLER_BASE) & 0x1) {
+                usleep(300000); // 300ms delay
+            } else {
+                usleep(125000); // 125ms delay
+            }
+        }
+
+        usleep(50000); // Small delay to prevent CPU overuse
+    }
+
+    return 0;
+} // End of main
